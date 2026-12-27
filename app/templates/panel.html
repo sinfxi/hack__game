@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cyber Arena Panel</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <div class="brand">CYBER ARENA // OPS PANEL</div>
+        <div class="sub">Agent: @{{ d.user.username or d.user.tg_id }} | ID: {{ d.user.tg_id }} | Team: {{ d.user.team.value if d.user.team else '-' }} | Active: {{ d.active_spec.name_fa }} Lv{{ d.active_server.level }}</div>
+      </div>
+      <div class="pill {{ 'on' if d.user.shield_pct else 'off' }}">SHIELD {{ d.user.shield_pct }}%</div>
+    </header>
+
+    {% if msg %}
+    <div class="msg">> {{ msg }}</div>
+    {% endif %}
+
+    <section class="grid">
+      <div class="card">
+        <h3>💰 Wealth / Status</h3>
+        <div class="stats">
+          <div><span>Bytes</span><b>{{ d.user.bytes_balance }} B</b></div>
+          <div><span>Wealth</span><b>{{ d.wealth }}</b></div>
+          <div><span>Level</span><b>Lv {{ d.user.level }}</b></div>
+          <div><span>XP</span><b>{{ d.user.xp }}</b></div>
+          <div><span>Score</span><b>{{ d.user.score }}</b></div>
+          <div><span>Heat ({{ d.active_spec.name_fa }})</span><b class="{{ 'hot' if d.active_server.heat>=80 else '' }}">{{ d.active_server.heat }}%</b></div>
+          <div><span>Firewall</span><b>Lv {{ d.parts.firewall }}</b></div>
+          <div><span>Loss Streak</span><b>{{ d.user.consecutive_losses }}/20</b></div>
+          <div><span>Servers</span><b>{{ d.servers|length }} / {{ d.catalog_total }}</b></div>
+          <div><span>Cooler</span><form method="post" action="/p/{{ token }}/server/cool"><button type="submit">❄️ Cool Active</button></form></div>
+        </div>
+        <div class="hint">هک موفق: {{ d.hacks }} | سرور فعال قدرت +{{ d.active_spec.power }}، بازده x{{ d.active_spec.loot_mult }}</div>
+      </div>
+
+      <div class="card">
+        <h3>⚛️ Reactor (Live Mining)</h3>
+        <div class="reactor">
+          <div class="core"><div class="ring"></div><div class="ring r2"></div><div class="core-text">{{ d.reactor.output_per_hour }}B/h</div></div>
+          <div class="reactor-meta">
+            <div>Level: <b>{{ d.reactor.level }}</b></div>
+            <div>Pending: <b id="pending">{{ d.pending_mine }}</b> B</div>
+            <div>Next payout: <b id="eta">{{ (d.seconds_to_payout // 60) }}m {{ (d.seconds_to_payout % 60) }}s</b></div>
+            <div>Total mined: <b>{{ d.reactor.total_mined }}</b> B</div>
+            <div class="hint">+200B/h پایه، هر ارتقا +15%</div>
+            <div class="row">
+              <form method="post" action="/p/{{ token }}/reactor/collect"><button type="submit">Collect</button></form>
+              <form method="post" action="/p/{{ token }}/reactor/upgrade"><button type="submit" class="alt">Upgrade Reactor</button></form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>🖥️ سرورهای من (Fleet) — هر سرور می‌تواند حمله اجرا کند</h3>
+      {% for s in d.servers %}
+      <div class="srv {{ 'active' if s.active else '' }}" style="margin-bottom:8px">
+        <div class="nm">{{ '▶ ' if s.active else '' }}{{ s.spec.name_fa }} <span class="cd">({{ s.spec.label }} | Tier {{ s.spec.tier }})</span></div>
+        <div class="meta">Lv{{ s.instance.level }}/5 | Power +{{ s.spec.power }} | Loot x{{ s.spec.loot_mult }} | Def +{{ s.spec.defense }} | 🔥Heat {{ s.instance.heat }}% | Attacks {{ s.instance.total_attacks }}</div>
+        <div class="row">
+          {% if not s.active %}
+          <form method="post" action="/p/{{ token }}/server/select"><input type="hidden" name="code" value="{{ s.spec.code }}" /><button type="submit">Activate</button></form>
+          {% endif %}
+          <form method="post" action="/p/{{ token }}/server/upgrade"><input type="hidden" name="code" value="{{ s.spec.code }}" /><button type="submit" class="alt">Upgrade Lv</button></form>
+          <form method="post" action="/p/{{ token }}/server/cool"><input type="hidden" name="code" value="{{ s.spec.code }}" /><button type="submit">❄️ Cool</button></form>
+        </div>
+      </div>
+      {% endfor %}
+    </section>
+
+    <section class="card">
+      <h3>🌐 کاتالوگ جهانی سرورها ({{ d.catalog_total }} نوع | Tier 1 → 10، تا سرور ثبت احوال)</h3>
+      <div class="hint">هر سرور را با بایت + Level + هک موفق (و پیش‌نیاز) بساز/خریداری کن، سپس Active کن یا مستقیم با آن حمله بزن.</div>
+      {% for tier in range(1, 11) %}
+      {% set items = d.catalog | selectattr('spec.tier', 'equalto', tier) | list %}
+      <details class="tier" {{ 'open' if tier == 1 or tier == 7 else '' }}>
+        <summary>Tier {{ tier }} — {{ items|length }} سرور</summary>
+        <div class="srv-grid">
+          {% for v in items %}
+          <div class="srv {{ 'active' if v.spec.code == d.active_server.code else '' }} {{ 'locked' if v.locked else '' }}">
+            <div class="nm">{{ v.spec.name_fa }}</div>
+            <div class="cd">{{ v.spec.label }} | {{ v.spec.code }}</div>
+            <div class="meta">{{ v.spec.cost_bytes }}B | Lv{{ v.spec.req_level }}+ | {{ v.spec.req_hacks }} hacks | P+{{ v.spec.power }} | x{{ v.spec.loot_mult }} | D+{{ v.spec.defense }}</div>
+            {% if v.owned %}
+              {% if v.spec.code == d.active_server.code %}
+                <div class="meta">▶ Active</div>
+              {% else %}
+                <form method="post" action="/p/{{ token }}/server/select"><input type="hidden" name="code" value="{{ v.spec.code }}" /><button type="submit">Activate</button></form>
+              {% endif %}
+            {% elif v.locked %}
+              <div class="lock">🔒 {{ v.reason }}</div>
+            {% else %}
+              <form method="post" action="/p/{{ token }}/server/build"><input type="hidden" name="code" value="{{ v.spec.code }}" /><button type="submit">🛠️ Build / Buy</button></form>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </details>
+      {% endfor %}
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h3>🔎 Scan & Attack</h3>
+        <form method="post" action="/p/{{ token }}/scan" class="form">
+          <input name="username" placeholder="@username" value="{{ scan_target or '' }}" required />
+          <button type="submit">Scan Target</button>
+        </form>
+        <form method="post" action="/p/{{ token }}/attack" class="form mt">
+          <input name="username" placeholder="@username" value="{{ scan_target or '' }}" required />
+          <select name="method">
+            <option value="phone">Hack Phone</option>
+            <option value="infil">Infiltrate</option>
+            <option value="ddos">DDoS</option>
+            <option value="trojan">Trojan</option>
+            <option value="ransom">Ransomware</option>
+            <option value="spark">Spark</option>
+          </select>
+          <select name="server_code">
+            {% for s in d.servers %}
+            <option value="{{ s.spec.code }}" {{ 'selected' if s.active else '' }}>{{ s.spec.name_fa }} Lv{{ s.instance.level }} (🔥{{ s.instance.heat }}%)</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="danger">Launch Attack</button>
+        </form>
+        {% if d.user.team and d.user.team.value == 'police' %}
+        <form method="post" action="/p/{{ token }}/block" class="form mt">
+          <input name="username" placeholder="@hacker" value="{{ scan_target or '' }}" required />
+          <button type="submit" class="alt">🚓 Block Hacker (10min)</button>
+        </form>
+        {% endif %}
+        <div class="hint">سرور انتخاب‌شده برای حمله استفاده می‌شود و Active تغییر نمی‌کند؛ Heat هر سرور جداگانه است.</div>
+      </div>
+
+      <div class="card">
+        <h3>🛠️ Server Workshop</h3>
+        <div class="parts">
+          {% for name, val in [('cpu',d.parts.cpu),('cooler',d.parts.cooler),('network',d.parts.network),('storage',d.parts.storage),('firewall',d.parts.firewall),('tracker',d.parts.tracker)] %}
+          <div class="part">
+            <div class="part-name">{{ name }} <small>Lv{{ val }}</small></div>
+            <form method="post" action="/p/{{ token }}/upgrade">
+              <input type="hidden" name="part" value="{{ name }}" />
+              <button type="submit">Upgrade</button>
+            </form>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="hint">ارتقا = بایت + تعداد هک موفق کافی. Server Lv: {{ d.user.server_level }}</div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h3>📜 Hack History (موفق)</h3>
+        <table>
+          <thead><tr><th>زمان</th><th>Target</th><th>Method</th><th>Server</th><th>ΔBytes</th><th>XP</th></tr></thead>
+          <tbody>
+          {% for h in d.history %}
+            <tr>
+              <td>{{ h.created_at.strftime('%m-%d %H:%M') if h.created_at else '' }}</td>
+              <td>{{ h.defender_id }}</td>
+              <td>{{ h.method }}</td>
+              <td>{{ h.server_code }}</td>
+              <td class="pos">+{{ h.bytes_delta }}</td>
+              <td>+{{ h.xp_delta }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="6" class="muted">هنوز هک موفقی ثبت نشده.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>👥 Group Agents</h3>
+        <table>
+          <thead><tr><th>ID</th><th>User</th><th>Lv</th><th>Team</th><th>Status</th><th>Last Seen</th></tr></thead>
+          <tbody>
+          {% for m in d.members %}
+            <tr>
+              <td>{{ m.tg_id }}</td>
+              <td>@{{ m.username or m.display_name }}</td>
+              <td>{{ m.level }}</td>
+              <td>{{ m.team or '-' }}</td>
+              <td>{% if m.online %}<span class="dot on"></span>online{% else %}<span class="dot off"></span>offline{% endif %}</td>
+              <td>{{ m.last_seen[5:16].replace('T',' ') if m.last_seen else '-' }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="6" class="muted">لیست گروه خالی. اعضا باید در گروه /start بزنند.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>🛒 Quick Shop</h3>
+      <div class="shop">
+        {% for code,label,price in [('cooler','Cooler Pack',120),('malware','Malware Kit',180),('exploit','Exploit Kit',260),('shield10','Shield 10%',150),('shield50','Shield 50%',450),('shield80','Shield 80%',900)] %}
+        <form method="post" action="/p/{{ token }}/shop/buy" class="shop-item">
+          <input type="hidden" name="code" value="{{ code }}" />
+          <div>{{ label }}</div><div class="price">{{ price }}B</div>
+          <button type="submit">Buy</button>
+        </form>
+        {% endfor %}
+      </div>
+    </section>
+
+    <footer class="foot">Cyber Arena panel • لینک خصوصی • ریفرش برای وضعیت جدید</footer>
+  </div>
+<script>
+// lightweight "live" reactor visuals; server-side scheduler credits every full hour
+let eta = {{ d.seconds_to_payout }};
+const rate = {{ d.reactor.output_per_hour }};
+const pendingEl = document.getElementById('pending');
+const etaEl = document.getElementById('eta');
+setInterval(() => {
+  eta = Math.max(0, eta - 1);
+  const produced = Math.min(rate, Math.floor(((3600 - eta) / 3600) * rate));
+  if (pendingEl) pendingEl.textContent = ({{ d.pending_mine }} + produced);
+  if (etaEl) etaEl.textContent = Math.floor(eta / 60) + 'm ' + (eta % 60) + 's';
+  if (eta === 0) setTimeout(() => location.reload(), 800);
+}, 1000);
+</script>
+</body>
+</html>
