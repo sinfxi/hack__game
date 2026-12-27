@@ -1,0 +1,14 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+*.db
+*.db-wal
+*.db-shm
+.deps_ok
+cloudflared.exe
+cloudflared.log
+cloudflared.err.log
+cloudflared.pid
+doctor_report.txt
+.pytest_cache/
