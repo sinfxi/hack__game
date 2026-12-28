@@ -1,0 +1,57 @@
+{
+  // Cyber Arena — Cloudflare Containers + Workers configuration
+  // Prerequisite: Cloudflare account on the Workers Paid plan (Containers are not on the free plan).
+  // Secrets (NOT stored here): BOT_TOKEN, WEB_SECRET, optional DATABASE_URL / OWNER_TG_ID / DEFAULT_GROUP_CHAT_ID
+  //   -> Dashboard: Workers & Pages -> cyber-arena -> Settings -> Variables and Secrets
+  //   -> or CLI:    npx wrangler secret put BOT_TOKEN
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cyber-arena",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-12-01",
+  "observability": {
+    "enabled": true
+  },
+
+  // Public URL of the panel. After the first deploy, replace the placeholder with your real
+  // workers.dev URL (for example https://cyber-arena.your-subdomain.workers.dev) and redeploy.
+  // deploy_to_cloudflare.bat does this automatically.
+  "vars": {
+    "WEB_BASE_URL": "https://cyber-arena.REPLACE-WITH-YOUR-SUBDOMAIN.workers.dev",
+    "TZ": "Asia/Tehran"
+  },
+
+  // One container image built from ./Dockerfile; the Durable Object below starts it.
+  "containers": [
+    {
+      "class_name": "CyberArenaContainer",
+      "scheduling_policy": "durable_object",
+      "images": {
+        "base": {
+          "dockerfile": "./Dockerfile"
+        }
+      }
+    }
+  ],
+
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "CYBER_ARENA",
+        "class_name": "CyberArenaContainer"
+      }
+    ]
+  },
+
+  // Declares the Durable Object class with SQLite storage (replaces the legacy "migrations" array).
+  "exports": {
+    "CyberArenaContainer": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  },
+
+  // Every minute: wake the container / restart it after a crash so the bot stays online.
+  "triggers": {
+    "crons": ["* * * * *"]
+  }
+}
