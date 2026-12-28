@@ -12,3 +12,8 @@ cloudflared.err.log
 cloudflared.pid
 doctor_report.txt
 .pytest_cache/
+node_modules/
+.wrangler/
+.dev.vars
+deploy_url.txt
+deploy_out.txt
