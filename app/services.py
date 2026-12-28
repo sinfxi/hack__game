@@ -38,7 +38,7 @@ from app.models import (
     User,
     UserServer,
 )
-from app.servers_catalog import SERVER_CATALOG
+from app.servers_catalog import CATALOG_TIERS, MAX_CATALOG_TIER, SERVER_CATALOG
 
 
 def now() -> datetime:
@@ -586,6 +586,8 @@ async def dashboard_data(session: AsyncSession, user_id: int) -> dict:
         "active_spec": server_spec(active.code),
         "catalog": catalog,
         "catalog_total": len(SERVER_CATALOG),
+        "catalog_tiers": CATALOG_TIERS,
+        "catalog_max_tier": MAX_CATALOG_TIER,
         "pending_mine": max(0, pending),
         "live_cycle_mine": min(int((elapsed / 3600.0) * reactor.output_per_hour), reactor.output_per_hour),
         "seconds_to_payout": max(0, int(3600 - elapsed)),
