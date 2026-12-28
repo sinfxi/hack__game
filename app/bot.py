@@ -19,7 +19,7 @@ from app.game import MAX_SERVER_LEVEL, METHODS, SHOP_ITEMS, server_spec
 from app.models import AttackLog, Team, User, UserServer
 from app.restrictions import mute_chat_member
 from app.security import make_panel_token
-from app.servers_catalog import SERVER_CATALOG
+from app.servers_catalog import CATALOG_TIERS, MAX_CATALOG_TIER, SERVER_CATALOG
 from app.services import (
     build_server,
     buy_item,
@@ -383,26 +383,30 @@ async def cmd_servers(m: Message, command: CommandObject):
     async with SessionLocal() as session:
         user = await get_or_create_user(session, m.from_user.id, m.from_user.username, _display_name(m))
         owned = await get_user_servers(session, user.tg_id)
-        if arg.isdigit() and 1 <= int(arg) <= 10:
+        if arg.isdigit() and int(arg) in CATALOG_TIERS:
             tier = int(arg)
             specs = [s for s in SERVER_CATALOG.values() if s.tier == tier]
             lines = [f"🌐 Catalog Tier {tier} ({len(specs)} سرور) | /build <code>"]
             for s in sorted(specs, key=lambda x: x.cost_bytes):
-                lines.append(f"- {s.code} | {s.name_fa} | {s.cost_bytes}B | Lv{s.req_level}+ | {s.req_hacks}h")
+                req = f" | نیاز: {s.requires}" if s.requires else ""
+                lines.append(f"- {s.code} | {s.name_fa} | {s.cost_bytes}B | Lv{s.req_level}+ | {s.req_hacks}h{req}")
             await session.commit()
-            await m.answer("\n".join(lines[:28]))
+            await m.answer("\n".join(lines[:40]))
             return
         view = await catalog_view(session, user)
         await session.commit()
     lines = [
         f"🖥️ Fleet ({len(owned)}/{len(SERVER_CATALOG)}) | Active: {server_spec(user.active_server_code).name_fa}",
     ]
-    for srv in owned:
+    shown = owned[:12]
+    for srv in shown:
         spec = server_spec(srv.code)
         mark = "▶" if srv.code == user.active_server_code else " "
         lines.append(f"{mark}{spec.code} | {spec.name_fa} Lv{srv.level} | 🔥{srv.heat}%")
-    lines.append("── Catalog ( tiers 1..10 ) ──")
-    for tier in range(1, 11):
+    if len(owned) > len(shown):
+        lines.append(f"… و {len(owned) - len(shown)} سرور دیگر (فهرست کامل: /panel)")
+    lines.append(f"── Catalog ( tiers 1..{MAX_CATALOG_TIER} ) ──")
+    for tier in CATALOG_TIERS:
         cnt = sum(1 for v in view if v["spec"].tier == tier)
         unlocked = sum(1 for v in view if v["spec"].tier == tier and not v["locked"])
         lines.append(f"T{tier}: {unlocked}/{cnt} قابل ساخت | /catalog {tier}")
@@ -485,9 +489,14 @@ async def cmd_help(m: Message):
         "/send @user <bytes>\n"
         "/upgrade <cpu|cooler|network|storage|firewall|tracker>\n"
         "/reactor collect|upgrade\n"
-        "/servers | /catalog <1-10> | /build <code> | /use <code>\n"
+        f"/servers | /catalog <1-{MAX_CATALOG_TIER}> | /build <code> | /use <code>\n"
         "/upserver [code] | /coolserver [code]"
     )
+
+
+@router.error()
+async def on_error(event, exception):  
+    log.exception("Update failed (%s): %s", type(event).__name__, exception)
 
 
 def _http_status(url: str) -> str:
@@ -536,11 +545,6 @@ async def cmd_debug(m: Message, bot: Bot):
         f"DB: users={users}, attacks={attacks}, user_servers={servers}",
     ]
     await m.answer(html.escape("\n".join(lines)))
-
-
-@router.error()
-async def on_error(event, exception):  # noqa: ANN001
-    log.exception("Update failed (%s): %s", type(event).__name__, exception)
 
 
 def build_dispatcher() -> Dispatcher:
