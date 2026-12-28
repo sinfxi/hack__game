@@ -37,6 +37,7 @@
 - `app.bot`: هندلرها و کیبوردهای کوتاه گروهی.
 - `app.web`: پنل شخصی FastAPI با لینک امضاشده `itsdangerous`.
 - `app.scheduler`: استخراج ساعتی بایت (با جبران ساعات ازدست‌رفته) و حملات NPC متناسب با Level.
+- `Dockerfile` + `wrangler.jsonc` + `cloudflare/worker.js` + `deploy_to_cloudflare.bat`: بستهٔ استقرار روی **Cloudflare Containers + Workers** برای اجرای ۲۴ ساعتهٔ ربات و پنل بدون نیاز به روشن‌بودن PC (بخش ۶ را ببین).
 
 > **نکته امنیتی:** تمام زمان‌ها در دیتابیس به‌صورت **UTC ساده (naive)** ذخیره می‌شوند تا رفتار SQLite و PostgreSQL یکسان باشد.
 
@@ -126,6 +127,34 @@ https://your-domain/p/<signed-token>
 ### یک‌کلیکه محلی (بدون کلودفلر)
 روی `run_bot.bat` دوبار کلیک کن → پنل در `http://127.0.0.1:8000` اجرا می‌شود.
 برای دسترسی از گوشی در LAN، در `.env` بگذار `HOST=0.0.0.0` و `WEB_BASE_URL=http://IP_کامپیوتر:8000`؛ اجرای دوبارهٔ `.bat` خط `BOT_TOKEN` (و در حالت محلی `WEB_BASE_URL`) را به‌روزرسانی می‌کند و بقیهٔ تنظیماتت را حفظ می‌کند.
+
+### استقرار کامل روی Cloudflare Containers (ربات ۲۴ ساعته، بدون نیاز به روشن‌بودن PC)
+در این روش خودِ ربات، پنل و زمان‌بند روی زیرساخت Cloudflare اجرا می‌شوند (فایل‌های `Dockerfile`، `wrangler.jsonc`، `cloudflare/worker.js`، `package.json`، `deploy_to_cloudflare.bat`). معماری: یک Worker + یک Container (Durable Object) که `python -m app.main` را اجرا می‌کند؛ یک Cron Trigger هر دقیقه کانتینر را بیدار/زنده نگه می‌دارد و درخواست‌های پنل از `https://cyber-arena.<subdomain>.workers.dev` به پورت داخلی `8000` پروکسی می‌شوند.
+
+**پیش‌نیازها**
+1. حساب Cloudflare با پلن **Workers Paid** (حداقل ۵ دلار در ماه) — Containers روی پلن رایگان نیست: `https://dash.cloudflare.com/?to=/:account/workers/plans`
+2. یک دیتابیس **PostgreSQL** برای ماندگاری داده‌ها (رایگان: Neon یا Supabase). بدون آن SQLite داخل کانتینر موقتی است و با هر ری‌استارت/دیپلوی پاک می‌شود. نمونهٔ `DATABASE_URL` در `.env`:
+   `DATABASE_URL=postgresql+asyncpg://USER:PASSWORD@HOST/DBNAME?ssl=require`
+3. همان توکن ربات را همزمان در PC اجرا نکن؛ پیش از استقرار روی Cloudflare پنجرهٔ `run_on_cloudflare.bat` / `run_bot.bat` را ببند (وگرنه خطای polling conflict).
+
+**روش A — از داشبورد Cloudflare (بدون نصب Docker/Node، پیشنهادی)**
+1. در داشبورد: **Workers & Pages → Create → Workers → Import a repository** (Workers Builds) و مخزن `sinfxi/hack__game` با شاخهٔ `main` را وصل کن. نام Worker `cyber-arena` است و دستور deploy پیش‌فرض `npx wrangler deploy`؛ Cloudflare خودش Docker image را می‌سازد.
+2. در **Settings → Variables and Secrets** این‌ها را اضافه کن (نوع Secret): `BOT_TOKEN`، `WEB_SECRET` (یک رشتهٔ تصادفی طولانی) و در صورت داشتن Postgres، `DATABASE_URL`. (اختیاری: `OWNER_TG_ID`، `DEFAULT_GROUP_CHAT_ID`.)
+3. اولین Build/Deploy را اجرا کن. آدرس Worker چیزی شبیه `https://cyber-arena.<your-subdomain>.workers.dev` است (چند دقیقهٔ اول ممکن است کانتینر در حال provision باشد).
+4. در `wrangler.jsonc` مقدار `WEB_BASE_URL` را با همان آدرس جایگزین کن و commit کن تا Build بعدی انجام شود؛ سپس یک بار `https://cyber-arena.<your-subdomain>.workers.dev/health` را باز کن تا کانتینر بیدار شود. حالا در تلگرام `/panel` بزن؛ لینک پنل با همین دامنه ساخته می‌شود.
+
+**روش B — یک‌کلیکی از PC (`deploy_to_cloudflare.bat`)**
+- نیاز به **Node.js 20+** و **Docker Desktop روشن** دارد (Wrangler image را روی PC می‌سازد).
+- روی `deploy_to_cloudflare.bat` دوبار کلیک کن: لاگین Cloudflare (باز شدن مرورگر)، خواندن `BOT_TOKEN` / `WEB_SECRET` / `DATABASE_URL` از `.env` و ثبت آن‌ها به‌عنوان Secret (بدون چاپ مقدار)، اولین deploy، نوشتن خودکار `WEB_BASE_URL` در `wrangler.jsonc` و deploy نهایی.
+- اگر Docker نداری از روش A استفاده کن.
+
+**نکته‌ها**
+- Cron Trigger (`* * * * *`) هر دقیقه `/health` را از داخل Worker صدا می‌زند؛ اگر کانتینر کرش کند دوباره راه می‌افتد و از خواب‌رفتن آن جلوگیری می‌شود.
+- کانتینر با کاربر غیر root اجرا می‌شود و فقط `app/` و `requirements.txt` وارد image می‌شوند؛ `.env` و دیتابیس محلی با `.dockerignore` حذف می‌شوند.
+- لاگ‌ها: داشبورد → Workers & Pages → cyber-arena → Logs (یا `npx wrangler tail`).
+- پیام «BOT_TOKEN secret is not set» از Worker یعنی هنوز Secret را در داشبورد/CLI ثبت نکرده‌ای.
+- برای دامنهٔ اختصاصی، در داشبورد Workers → Settings → Domains & Routes دامنه را اضافه کن و `WEB_BASE_URL` را به همان تغییر بده.
+- با هر push به `main` در روش A به‌طور خودکار deploy جدید انجام می‌شود.
 
 ### دیباگ و عیب‌یابی
 - **`doctor.bat`** را دوبار کلیک کن: نسخه پایتون، نصب پکیج‌ها، اعتبار توکن (بدون نمایش کامل توکن)، پاسخ `api.telegram.org/getMe`، وضعیت پورت 8000، تونل کلودفلر و جدول‌های دیتابیس را بررسی و در `doctor_report.txt` ذخیره می‌کند.
