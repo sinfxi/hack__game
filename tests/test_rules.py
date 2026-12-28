@@ -49,14 +49,39 @@ def test_catalogs():
 
 
 def test_global_server_catalog():
-    assert len(SERVER_CATALOG) >= 40
-    assert {s.tier for s in SERVER_CATALOG.values()} == set(range(1, 11))
+    assert len(SERVER_CATALOG) >= 300
+    assert {s.tier for s in SERVER_CATALOG.values()} == set(range(1, 21))
     assert "home_pc" in SERVER_CATALOG
     assert "civil_registry" in SERVER_CATALOG  # سرور ثبت احوال
     assert "nation_backbone" in SERVER_CATALOG
     assert SERVER_CATALOG["civil_registry"].name_fa == "سرور ثبت احوال"
     assert SERVER_CATALOG["civil_registry"].requires == "gov_portal"
     assert SERVER_CATALOG["nation_backbone"].requires == "civil_registry"
+    # ۱۳ ریشهٔ DNS جهانی A..M
+    for letter in "abcdefghijklm":
+        assert f"root_{letter}" in SERVER_CATALOG
+    # انواع شاخص سرورهای واقعی دنیا
+    for code in ("home_router", "nas_storage", "ad_server", "db_cluster", "bank_core",
+                 "stock_exchange", "deep_space_net", "exascale_ai_cluster"):
+        assert code in SERVER_CATALOG
+
+
+def test_server_catalog_integrity():
+    for spec in SERVER_CATALOG.values():
+        assert spec.code == spec.code.lower()
+        assert len(spec.code) <= 48  # طول ستون‌های code در DB
+        assert 1 <= spec.tier <= 20
+        assert spec.req_level >= 1 and spec.req_hacks >= 0
+        assert spec.cost_bytes >= 0 and spec.power >= 0 and spec.defense >= 0
+        assert 0 < spec.heat_factor <= 2 and spec.loot_mult >= 1
+        if spec.requires:
+            assert spec.requires in SERVER_CATALOG
+            assert spec.requires != spec.code
+            assert SERVER_CATALOG[spec.requires].tier <= spec.tier
+    # هر Tier حداقل یک سرور و هزینه‌ها در Tierهای بالاتر بزرگ‌تر است
+    tier_min_cost = {t: min(s.cost_bytes for s in SERVER_CATALOG.values() if s.tier == t) for t in range(1, 21)}
+    for tier in range(11, 21):
+        assert tier_min_cost[tier] > tier_min_cost[tier - 1]
 
 
 def test_server_scaling():
