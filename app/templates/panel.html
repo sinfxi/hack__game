@@ -75,9 +75,9 @@
     </section>
 
     <section class="card">
-      <h3>🌐 کاتالوگ جهانی سرورها ({{ d.catalog_total }} نوع | Tier 1 → 10، تا سرور ثبت احوال)</h3>
-      <div class="hint">هر سرور را با بایت + Level + هک موفق (و پیش‌نیاز) بساز/خریداری کن، سپس Active کن یا مستقیم با آن حمله بزن.</div>
-      {% for tier in range(1, 11) %}
+      <h3>🌐 کاتالوگ جهانی سرورها ({{ d.catalog_total }} نوع | Tier 1 → {{ d.catalog_max_tier }})</h3>
+      <div class="hint">همهٔ انواع سرورهای دنیا: از روتر خانگی و NAS تا ریشه‌های DNS، هستهٔ بانکی، ماهواره، ابرهای هایپراسکیل و زیرساخت سیاره‌ای. هر سرور را با بایت + Level + هک موفق (و پیش‌نیاز) بساز/خریداری کن، سپس Active کن یا مستقیم با آن حمله بزن.</div>
+      {% for tier in d.catalog_tiers %}
       {% set items = d.catalog | selectattr('spec.tier', 'equalto', tier) | list %}
       <details class="tier" {{ 'open' if tier == 1 or tier == 7 else '' }}>
         <summary>Tier {{ tier }} — {{ items|length }} سرور</summary>
