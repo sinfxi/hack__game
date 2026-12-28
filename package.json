@@ -1,0 +1,14 @@
+{
+  "name": "cyber-arena-cloudflare",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Containers + Workers deployment wrapper for the Cyber Arena Telegram game bot",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail",
+    "containers": "wrangler containers list"
+  },
+  "devDependencies": {
+    "wrangler": "latest"
+  }
+}
