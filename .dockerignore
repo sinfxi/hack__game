@@ -1,0 +1,27 @@
+# Never ship local secrets or local state into the Cloudflare container image
+.env
+.env.*
+.venv
+venv
+__pycache__
+*.py[cod]
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+*.log
+.pytest_cache
+.git
+.gitignore
+tests
+README.md
+cloudflare
+node_modules
+.wrangler
+.dev.vars
+deploy_url.txt
+deploy_out.txt
+doctor_report.txt
+*.bat
+*.ps1
+cloudflared.exe
